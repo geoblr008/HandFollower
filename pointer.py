@@ -33,6 +33,11 @@ if WAYLAND:
                 (e.ABS_X, AbsInfo(0, 0, ABS_MAX, 0, 0, 0)),
                 (e.ABS_Y, AbsInfo(0, 0, ABS_MAX, 0, 0, 0)),
             ],
+            e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT], 
+            e.EV_ABS: [
+                (e.ABS_X, AbsInfo(0, 0, ABS_MAX, 0, 0, 0)),
+                (e.ABS_Y, AbsInfo(0, 0, ABS_MAX, 0, 0, 0)),
+            ],
         },
         name="hand-mouse",
     )
@@ -46,8 +51,12 @@ if WAYLAND:
         ui.write(e.EV_ABS, e.ABS_Y, int(ny * ABS_MAX))
         ui.syn()
 
-    def button(down):
+    def lbutton(down):
         ui.write(e.EV_KEY, e.BTN_LEFT, 1 if down else 0)
+        ui.syn()
+    
+    def rbutton(down):
+        ui.write(e.EV_KEY, e.BTN_RIGHT, 1 if down else 0)
         ui.syn()
 
 else:
@@ -70,11 +79,18 @@ else:
     def click():
         pyautogui.click()
     
-    def button(down):
+    def lbutton(down):
         if down:
             pyautogui.mouseDown()
         else:
             pyautogui.mouseUp()
+
+    def rbutton(down):
+        if down:
+            pyautogui.mouseDown(button='right')
+            print("right click :)")
+        else:
+            pyautogui.mouseUp(button='right')
 
 print("Backend:", "uinput (Wayland)" if WAYLAND else "pyautogui (X11)")
 
@@ -89,12 +105,18 @@ def fist_closed(lm):
             return False
     return True
 
-def pinched(lm):
-    "checks if the thumb and index are touching or not"
-    
+def inpinched(lm):
+    "checks if the thumb and index are close or not"
     hand_size = math.hypot(lm[0].x-lm[4].x, lm[0].y-lm[4].y)
     thindis = math.hypot(lm[4].x-lm[8].x, lm[4].y-lm[8].y)
     pinch_check = thindis/hand_size
+    return pinch_check
+
+def mipinched(lm):
+    "checks if the thumb and middle are close or not"
+    hand_size = math.hypot(lm[0].x-lm[4].x, lm[0].y-lm[4].y)
+    thmidis = math.hypot(lm[4].x-lm[12].x, lm[4].y-lm[12].y)
+    pinch_check = thmidis/hand_size
     return pinch_check
 
 def pinch(pinch_check):
@@ -140,7 +162,7 @@ while cap.isOpened():
         )
 
         if fist_closed(lm):
-            if pinched(lm) < 0.40:
+            if inpinched(lm) < 0.40 or mipinched(lm) < 0.40:
                 p = lm[4]
                 x = max(0.0, min(1.0, (p.x - MARGIN) / (1 - 2 * MARGIN)))
                 y = max(0.0, min(1.0, (p.y - MARGIN) / (1 - 2 * MARGIN)))
@@ -148,10 +170,15 @@ while cap.isOpened():
                 smooth_y += (y - smooth_y) * SMOOTH
                 move(smooth_x, smooth_y)
 
-            if pinch(pinched(lm)):
-                button(True)
+            if pinch(inpinched(lm)):
+                lbutton(True)
             else:
-                button(False)
+                lbutton(False)
+            
+            if mipinched(lm) < 0.18:
+                rbutton(True)
+            else:
+                rbutton(False)
         
 #            pinch_now = pinch(pinched(lm))
 #            if pinch_now and not pinch_was:          # pinch just started = one tap
